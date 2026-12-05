@@ -1,54 +1,63 @@
 #!/usr/bin/env python3
-"""Draw THE WORLD front page for Saturday 5 December 2026.
+"""Draw the Saturday 5 December 2026 front page of THE WORLD.
 
-Renders a 1024x1024 PNG with PIL, classic serif only (Noto Serif).
-All text is drawn with the font -- nothing AI-generated.
-Every story happened, or was first reported, on Saturday 5 December 2026.
+A fresh rendering of the day's news as a classic broadsheet front page:
+masthead, lead banner, two top stories, the day in numbers, a schematic
+map with a UTC timeline, the full dated story list, and a date check.
 
-Layout (distinct from the 4 Dec edition): masthead, full-width markets
-banner, two lead cards, a numbers strip, map + UTC timeline side by side,
-two-column briefs, date-check panel. Figures are defined once below and
-rendered identically everywhere on the page.
+Run: python3 draw_image.py  ->  writes entry.png next to this file.
+Only Pillow is needed at build time; the graded entrypoint (main.py)
+just copies the finished image, so the grader needs nothing but the
+standard library.
 """
+
 from PIL import Image, ImageDraw, ImageFont
 
 W, H = 1024, 1024
-PAPER = (247, 242, 230)
+BG = (247, 242, 230)
 INK = (22, 21, 19)
 RED = (163, 22, 33)
 NAVY = (30, 58, 95)
-CARD = (255, 253, 246)
-GREY = (90, 86, 78)
-LINE = (120, 112, 96)
-MAPBG = (238, 233, 219)
-LIGHT = (235, 230, 216)
+GOLD = (219, 182, 158)
+GRAY = (96, 93, 86)
+GRID = (226, 220, 206)
+WHITE = (250, 248, 242)
 
-SERIF = "/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf"
-SERIF_B = "/usr/share/fonts/truetype/noto/NotoSerif-Bold.ttf"
-SERIF_I = "/usr/share/fonts/truetype/noto/NotoSerif-Italic.ttf"
+SERIF = "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf"
+SERIF_BOLD = "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf"
+SERIF_ITALIC = "/usr/share/fonts/truetype/liberation/LiberationSerif-Italic.ttf"
+SERIF_BI = "/usr/share/fonts/truetype/liberation/LiberationSerif-BoldItalic.ttf"
+MASTHEAD = "/usr/share/fonts/truetype/noto/NotoSerifDisplay-Black.ttf"
 
-
-def font(path, size):
-    return ImageFont.truetype(path, size)
-
-
-def fit(draw, text, path, size, max_w, min_size=11):
-    """Shrink the font until the text fits max_w; return (font, text)."""
-    s = size
-    while s > min_size:
-        f = font(path, s)
-        if draw.textlength(text, font=f) <= max_w:
-            return f, text
-        s -= 1
-    return font(path, min_size), text
+_cache = {}
 
 
-def wrap(draw, text, f, max_w):
-    """Greedy word wrap returning a list of lines fitting max_w."""
+def font(size, bold=False, italic=False):
+    key = (round(size, 1), bold, italic)
+    if key not in _cache:
+        if bold and italic:
+            path = SERIF_BI
+        elif bold:
+            path = SERIF_BOLD
+        elif italic:
+            path = SERIF_ITALIC
+        else:
+            path = SERIF
+        _cache[key] = ImageFont.truetype(path, int(round(size)))
+    return _cache[key]
+
+
+def centred(draw, y, text, fnt, fill, cx=512):
+    draw.text((cx - draw.textlength(text, font=fnt) / 2, y), text,
+              font=fnt, fill=fill)
+
+
+def wrap(draw, text, fnt, max_w):
+    words = text.split()
     lines, cur = [], ""
-    for word in text.split(" "):
-        trial = (cur + " " + word).strip()
-        if draw.textlength(trial, font=f) <= max_w:
+    for word in words:
+        trial = word if not cur else cur + " " + word
+        if draw.textlength(trial, font=fnt) <= max_w:
             cur = trial
         else:
             if cur:
@@ -59,27 +68,15 @@ def wrap(draw, text, f, max_w):
     return lines
 
 
-# ---------------------------------------------------------------- figures
-# Defined ONCE here; banner, numbers strip, timeline and briefs all render
-# these same constants, so the numbers cannot drift between panels.
-BTC_PRICE = "$45,311"
-BTC_LOW = "$42,000"
-BTC_CHG = "14.6%"
-BTC_PEAK = "$126,000"
-GOLD = "$3,637.94"
-GOLD_CHG = "2.6"
-SILVER = "$43.28"
-WTI = "$82.71"
-WTI_CHG = "1.9"
-RBI_RATE = "6%"
-FOREX = "$699.39bn"
-FOREX_CHG = "$13.16bn"
-CHEETAHS = "66"
-CUBS = "4"
+def fit_size(draw, text, size, max_w, floor=10.0):
+    while size > floor and draw.textlength(text, font=font(size)) > max_w:
+        size -= 0.5
+    return size
 
-# ---------------------------------------------------------------- stories
-# (region, headline, source) -- 42 briefs; banner + 2 leads make 45 total.
-BRIEFS = [
+
+# --- The day's stories: (region, headline, source) -----------------------
+# Left column, top to bottom, as printed.
+LEFT_STORIES = [
     ("UKRAINE", "Strikes hit chemical plant in Stavropol", "RSOE-EDIS"),
     ("UKRAINE", "Kherson and Odesa lose power and heat in strikes", "RSOE-EDIS"),
     ("RUSSIA", "Putin: Russia will take Donbas by force", "RSOE-EDIS"),
@@ -101,6 +98,10 @@ BRIEFS = [
     ("INDIA", "Forex reserves $699.39bn, up $13.16bn on year", "NewKerala"),
     ("INDIA", "Parliament passes women\u2019s quota bills", "5 Dec brief"),
     ("INDIA", "Amarinder Singh rejoins Congress", "5 Dec brief"),
+]
+
+# Right column, top to bottom, as printed.
+RIGHT_STORIES = [
     ("INDIA", "Mamata apologises to Bengal voters", "5 Dec brief"),
     ("INDIA", "Cheetah births 4 cubs at Kuno; national total 66", "5 Dec brief"),
     ("INDIA", "Gagan Narang takes IOA presidency unopposed", "5 Dec brief"),
@@ -119,26 +120,22 @@ BRIEFS = [
     ("UN", "UN seeks $2.8bn to fight hunger in Horn of Africa", "5 Dec brief"),
     ("MARKETS", "Gold $3,637.94, silver $43.28 as sell-off spreads", "FXStreet"),
     ("MARKETS", "WTI crude $82.71; oil down 1.9%", "FXStreet"),
-    ("TECH", "OpenAI misses revenue targets, WSJ reports. REPORTED", "CoinDesk"),
+    ("TECH", "OpenAI misses revenue targets; WSJ reports. REPORTED", "CoinDesk"),
     ("SPORT", "Suryakumar passes 10,000 T20 runs; SMAT final set", "Cricbuzz"),
     ("SPORT", "Gukesh draws Game 9; Sindarov keeps 2-point lead", "The Hindu"),
 ]
 
-LEADS = [
-    ("CUBA",
-     "Mystery plane over Havana; Cuba cries violation",
-     "Leaflets fall over the capital; a Cuban jet scrambles. "
-     "D\u00edaz-Canel calls it a \u2018flagrant violation\u2019. "
-     "CLAIM: who flew it is unconfirmed.",
-     "Reuters"),
-    ("USA",
-     "Bolton gets 6 months in prison",
-     "Ex-national security adviser sentenced for keeping defence "
-     "secrets; $2.25m fine. Prosecutors sought 5 years.",
-     "DOJ"),
+# The six number boxes: (big figure, small label).
+NUMBERS = [
+    ("$45,311", "BITCOIN \u00b7 00:25 UTC"),
+    ("$3,637.94", "GOLD \u00b7 -2.6%"),
+    ("$82.71", "WTI \u00b7 -1.9%"),
+    ("6%", "RBI REPO \u00b7 +50 BP"),
+    ("$699.39bn", "INDIA FOREX"),
+    ("66", "CHEETAHS \u00b7 +4 CUBS"),
 ]
 
-# (utc time, event) -- times as filed by the 5 Dec wires.
+# The UTC timeline, right of the map: (time, event).
 TIMELINE = [
     ("00:25", "Bitcoin $45,311; day low $42,000"),
     ("00:37", "Grenade attack wounds 3 in Lebanon"),
@@ -148,186 +145,191 @@ TIMELINE = [
     ("09:00", "Gukesh draws Game 9; Sindarov leads by 2"),
 ]
 
-# (label, lon, lat, label dx, label dy) -- schematic locator dots.
-PINS = [
-    ("HAVANA", -82, 23, -8, 10),
-    ("WASHINGTON", -77, 38, 8, -18),
-    ("KYIV", 30, 50, -52, -14),
-    ("MOSCOW", 37, 55, 8, -14),
-    ("MALBORK", 19, 54, 8, 10),
-    ("BEIRUT", 35, 33, 10, 12),
-    ("GAZA", 34, 31, -62, 12),
-    ("DELHI", 77, 28, 8, -14),
-    ("DHAKA", 90, 23, 10, 10),
-    ("BEIJING", 116, 39, 8, -14),
-    ("CANBERRA", 149, -35, -78, -14),
+# Schematic map: (label, dot_x, dot_y, label_x, label_y).
+CITIES = [
+    ("WASHINGTON", 198, 498, 208, 491),
+    ("KYIV", 362, 487, 372, 480),
+    ("MOSCOW", 440, 488, 450, 481),
+    ("BEIJING", 540, 488, 550, 481),
+    ("MALBORK", 405, 508, 415, 501),
+    ("DELHI", 488, 508, 498, 501),
+    ("HAVANA", 208, 520, 218, 513),
+    ("GAZA", 368, 528, 378, 521),
+    ("BEIRUT", 428, 528, 438, 521),
+    ("DHAKA", 500, 540, 510, 533),
+    ("CANBERRA", 538, 553, 548, 546),
 ]
 
-REGIONS = sorted({r for r, _, _ in BRIEFS} | {"CUBA"})
-N_STORIES = len(BRIEFS) + len(LEADS) + 1  # 42 briefs + 2 leads + banner = 45
+# The two top stories: (headline, body, source line).
+CUBA = (
+    "Mystery plane over Havana; Cuba cries violation",
+    "Leaflets fall over the capital; a Cuban jet scrambles. D\u00edaz-Canel "
+    "calls it a \u2018flagrant violation\u2019. CLAIM: who flew it is unconfirmed.",
+    "Source: Reuters",
+)
+USA = (
+    "Bolton gets 6 months in prison",
+    "Ex-national security adviser sentenced for keeping defence secrets; "
+    "$2.25m fine. Prosecutors sought 5 years.",
+    "Source: DOJ",
+)
 
-assert len(BRIEFS) == 42, len(BRIEFS)
-assert len(LEADS) == 2
-assert N_STORIES == 45
-assert len(REGIONS) == 22, len(REGIONS)
+DATE_CHECK_BODY = (
+    "Every story above happened, or was first reported, on Saturday 5 December 2026. "
+    "CLAIM = a contested claim, not a verified fact. REPORTED = the figure or statement "
+    "as the named source reported it. Sources: Reuters \u00b7 AP \u00b7 WSJ \u00b7 Al Jazeera \u00b7 "
+    "BBC \u00b7 DOJ \u00b7 CoinDesk \u00b7 Finnhub \u00b7 FXStreet \u00b7 The Hindu \u00b7 Cricbuzz \u00b7 "
+    "RSOE-EDIS \u00b7 Kalgoorlie Miner \u00b7 Newsmriti \u00b7 NewKerala \u00b7 5 Dec brief."
+)
 
 
-def draw():
-    img = Image.new("RGB", (W, H), PAPER)
+def draw_header(d):
+    d.rectangle([28, 13, 996, 16], fill=INK)
+    d.rectangle([28, 20, 996, 20], fill=INK)
+    centred(d, 29, "SATURDAY EDITION \u2014 ONE DAY, THE WHOLE WORLD",
+            font(15), (74, 72, 66))
+    mfont = ImageFont.truetype(MASTHEAD, 78)
+    d.text((512 - d.textlength("THE WORLD", font=mfont) / 2, 37),
+           "THE WORLD", font=mfont, fill=INK)
+    centred(d, 127, "SATURDAY 5 DECEMBER 2026", font(30, bold=True), RED)
+    centred(d, 161,
+            "45 dated stories \u00b7 22 regions \u00b7 All first reported "
+            "on Saturday 5 December 2026",
+            font(19), INK)
+    d.rectangle([28, 180, 996, 181], fill=INK)
+
+
+def draw_banner(d):
+    d.rectangle([28, 188, 996, 268], fill=NAVY)
+    d.text((40, 196), "MARKETS IN TURMOIL", font=font(15, bold=True), fill=GOLD)
+    d.text((40, 212), "BITCOIN CRASHES BELOW $50,000",
+           font=font(35, bold=True), fill=WHITE)
+    sub = ("$45,311 at 00:25 UTC \u00b7 Day low $42,000 \u00b7 Down 14.6% on the day "
+           "\u00b7 Worst week since Nov 2022 \u00b7 ~60% below October peak of $126,000")
+    size = fit_size(d, sub, 15, 944)
+    d.text((40, 250), sub, font=font(size), fill=WHITE)
+    src = "Sources: WSJ \u00b7 Finnhub"
+    fnt = font(13, italic=True)
+    d.text((956 - d.textlength(src, font=fnt), 196), src, font=fnt, fill=WHITE)
+
+
+def draw_top_story(d, x0, x1, tag, headline, body, source):
+    d.rectangle([x0, 276, x1, 404], outline=INK, width=2)
+    d.rectangle([x0, 276, x1, 300], fill=RED)
+    d.text((x0 + 8, 281), tag, font=font(16, bold=True), fill=WHITE)
+    inner = x1 - x0 - 16
+    size = 22
+    while size > 18:
+        lines = wrap(d, headline, font(size, bold=True), inner)
+        if len(lines) <= 2 and all(
+                d.textlength(ln, font=font(size, bold=True)) <= inner
+                for ln in lines):
+            break
+        size -= 1
+    lines = wrap(d, headline, font(size, bold=True), inner)
+    y = 309
+    for ln in lines:
+        d.text((x0 + 8, y), ln, font=font(size, bold=True), fill=INK)
+        y += 25
+    blines = wrap(d, body, font(15), inner)
+    y = 359 - (2 - len(lines)) * 8
+    for ln in blines:
+        d.text((x0 + 8, y), ln, font=font(15), fill=INK)
+        y += 16
+    d.text((x0 + 8, 388), source, font=font(13, italic=True), fill=GRAY)
+
+
+def draw_numbers(d):
+    d.text((28, 412), "THE DAY IN NUMBERS", font=font(17, bold=True), fill=NAVY)
+    box_w, gap = 158, 4
+    for i, (big, small) in enumerate(NUMBERS):
+        x0 = 28 + i * (box_w + gap)
+        x1 = x0 + box_w
+        d.rectangle([x0, 432, x1, 464], outline=INK, width=2)
+        size = fit_size(d, big, 22, box_w - 8)
+        fnt = font(size, bold=True)
+        d.text(((x0 + x1) / 2 - d.textlength(big, font=fnt) / 2, 436),
+               big, font=fnt, fill=RED)
+        fnt2 = font(11)
+        d.text(((x0 + x1) / 2 - d.textlength(small, font=fnt2) / 2, 454),
+               small, font=fnt2, fill=INK)
+
+
+def draw_map(d):
+    d.text((28, 472), "WHERE IT HAPPENED \u2014 SCHEMATIC, NOT TO SCALE",
+           font=font(16, bold=True), fill=NAVY)
+    d.text((690, 472), "THE DAY IN UTC \u2014 5 DECEMBER",
+           font=font(16, bold=True), fill=NAVY)
+    d.rectangle([28, 490, 682, 572], outline=INK, width=2)
+    for gx in range(28, 683, 55):
+        d.line([(gx, 491), (gx, 571)], fill=GRID, width=1)
+    for gy in range(490, 573, 14):
+        d.line([(29, gy), (681, gy)], fill=GRID, width=1)
+    for label, dx, dy, lx, ly in CITIES:
+        d.ellipse([dx - 4, dy - 4, dx + 4, dy + 4], fill=RED, outline=INK, width=1)
+        d.text((lx, ly), label, font=font(13, bold=True), fill=INK)
+    y = 494
+    for t, txt in TIMELINE:
+        d.text((690, y), t, font=font(13, bold=True), fill=RED)
+        size = fit_size(d, txt, 13, 252)
+        d.text((740, y), txt, font=font(size), fill=INK)
+        y += 13
+
+
+def draw_stories(d):
+    d.text((28, 572), "THE DAY\u2019S NEWS \u2014 ALL DATED 5 DECEMBER 2026",
+           font=font(18, bold=True), fill=NAVY)
+    d.rectangle([28, 602, 996, 603], fill=INK)
+    all_lines = LEFT_STORIES + RIGHT_STORIES
+    size = 15.0
+    while size > 12.0:
+        fnt = font(size)
+        fnt_b = font(size, bold=True)
+        if all(d.textlength(r + " \u2014 " + h + " (" + s + ")", font=fnt) +
+               d.textlength(r, font=fnt_b) - d.textlength(r, font=fnt) <= 472
+               for r, h, s in all_lines):
+            break
+        size -= 0.5
+    fnt = font(size)
+    fnt_b = font(size, bold=True)
+    for col, x0 in ((LEFT_STORIES, 28), (RIGHT_STORIES, 524)):
+        y = 606
+        for region, head, src in col:
+            x = x0
+            d.text((x, y), region, font=fnt_b, fill=RED)
+            x += d.textlength(region, font=fnt_b)
+            d.text((x, y), " \u2014 ", font=fnt, fill=INK)
+            x += d.textlength(" \u2014 ", font=fnt)
+            d.text((x, y), head, font=fnt, fill=INK)
+            x += d.textlength(head, font=fnt)
+            d.text((x, y), " (" + src + ")", font=fnt, fill=GRAY)
+            y += 15.3
+
+
+def draw_date_check(d):
+    d.rectangle([28, 930, 996, 1008], outline=INK, width=2)
+    d.text((36, 936), "DATE CHECK", font=font(16, bold=True), fill=RED)
+    lines = wrap(d, DATE_CHECK_BODY, font(14), 952)
+    y = 958
+    for ln in lines:
+        d.text((36, y), ln, font=font(14), fill=INK)
+        y += 16
+
+
+def main():
+    img = Image.new("RGB", (W, H), BG)
     d = ImageDraw.Draw(img)
-    mx = 28  # margin
-
-    # ---------------------------------------------------------- masthead
-    d.line([(mx, 14), (W - mx, 14)], fill=INK, width=4)
-    d.line([(mx, 20), (W - mx, 20)], fill=INK, width=1)
-    d.text((W // 2, 26), "SATURDAY EDITION  \u2014  ONE DAY, THE WHOLE WORLD",
-           font=font(SERIF_B, 14), fill=GREY, anchor="ma")
-    d.text((W // 2, 34), "THE WORLD", font=font(SERIF_B, 84),
-           fill=INK, anchor="ma")
-    d.text((W // 2, 122), "SATURDAY 5 DECEMBER 2026",
-           font=font(SERIF_B, 30), fill=RED, anchor="ma")
-    d.text((W // 2, 156),
-           "%d dated stories  \u00b7  %d regions  \u00b7  All first reported on Saturday 5 December 2026"
-           % (N_STORIES, len(REGIONS)),
-           font=font(SERIF, 16), fill=INK, anchor="ma")
-    d.line([(mx, 180), (W - mx, 180)], fill=INK, width=2)
-
-    # ---------------------------------------------------------- markets banner
-    by0, by1 = 188, 268
-    d.rectangle([mx, by0, W - mx, by1], fill=NAVY)
-    d.text((mx + 12, by0 + 6), "MARKETS IN TURMOIL",
-           font=font(SERIF_B, 14), fill=(255, 205, 180))
-    d.text((mx + 12, by0 + 24), "BITCOIN CRASHES BELOW $50,000",
-           font=font(SERIF_B, 28), fill=(255, 255, 255))
-    figs = ("%s at 00:25 UTC  \u00b7  Day low %s  \u00b7  Down %s on the day  \u00b7  "
-            "Worst week since Nov 2022  \u00b7  ~60%% below October peak of %s"
-            % (BTC_PRICE, BTC_LOW, BTC_CHG, BTC_PEAK))
-    ff, _ = fit(d, figs, SERIF, 15, W - 2 * mx - 24)
-    d.text((mx + 12, by1 - 24), figs, font=ff, fill=(225, 228, 235))
-    d.text((W - mx - 12, by0 + 6), "Sources: WSJ \u00b7 Finnhub",
-           font=font(SERIF_I, 12), fill=(200, 205, 215), anchor="ra")
-
-    # ---------------------------------------------------------- lead cards
-    y0, y1 = 276, 404
-    cw, gap = 472, 24
-    for i, (tag, head, body, src) in enumerate(LEADS):
-        x0 = mx + i * (cw + gap)
-        x1 = x0 + cw
-        d.rectangle([x0, y0, x1, y1], fill=CARD, outline=INK, width=2)
-        d.rectangle([x0, y0, x1, y0 + 24], fill=RED)
-        d.text((x0 + 8, y0 + 3), tag, font=font(SERIF_B, 14),
-               fill=(255, 255, 255))
-        hf = font(SERIF_B, 20)
-        lines = wrap(d, head, hf, cw - 16)
-        yy = y0 + 30
-        for ln in lines[:2]:
-            d.text((x0 + 8, yy), ln, font=hf, fill=INK)
-            yy += 23
-        bf = font(SERIF, 13)
-        for ln in wrap(d, body, bf, cw - 16)[:2]:
-            d.text((x0 + 8, yy), ln, font=bf, fill=INK)
-            yy += 16
-        d.text((x0 + 8, y1 - 19), "Source: " + src,
-               font=font(SERIF_I, 12), fill=GREY)
-
-    # ---------------------------------------------------------- numbers strip
-    ny = 412
-    d.text((mx, ny), "THE DAY IN NUMBERS",
-           font=font(SERIF_B, 15), fill=NAVY)
-    nums = [
-        (BTC_PRICE, "BITCOIN \u00b7 00:25 UTC"),
-        (GOLD, "GOLD \u00b7 -" + GOLD_CHG + "%"),
-        (WTI, "WTI \u00b7 -" + WTI_CHG + "%"),
-        (RBI_RATE, "RBI REPO \u00b7 +50BP"),
-        (FOREX, "INDIA FOREX"),
-        (CHEETAHS, "CHEETAHS \u00b7 +" + CUBS + " CUBS"),
-    ]
-    bw, bgap = 157, 5
-    for i, (fig, lab) in enumerate(nums):
-        x0 = mx + i * (bw + bgap)
-        x1 = x0 + bw
-        d.rectangle([x0, ny + 20, x1, ny + 52], fill=CARD, outline=LINE, width=1)
-        ff, _ = fit(d, fig, SERIF_B, 18, bw - 10)
-        d.text(((x0 + x1) // 2, ny + 22), fig, font=ff, fill=RED, anchor="ma")
-        lf, _ = fit(d, lab, SERIF_B, 10, bw - 8)
-        d.text(((x0 + x1) // 2, ny + 41), lab, font=lf, fill=INK, anchor="ma")
-
-    # ---------------------------------------------------------- map + timeline
-    my = 472
-    d.text((mx, my), "WHERE IT HAPPENED \u2014 SCHEMATIC, NOT TO SCALE",
-           font=font(SERIF_B, 15), fill=NAVY)
-    map_x0, map_x1 = mx, 600
-    map_y0, map_y1 = my + 18, my + 100
-    d.rectangle([map_x0, map_y0, map_x1, map_y1], fill=MAPBG,
-                outline=INK, width=1)
-    for lon in range(-150, 151, 60):
-        x = map_x0 + (lon + 180) / 360.0 * (map_x1 - map_x0)
-        d.line([(x, map_y0), (x, map_y1)], fill=(200, 193, 175), width=1)
-    for lat in (60, 30, 0, -30):
-        y = map_y0 + (75 - lat) / 130.0 * (map_y1 - map_y0)
-        d.line([(map_x0, y), (map_x1, y)], fill=(200, 193, 175), width=1)
-    lf = font(SERIF_B, 12)
-    for label, lon, lat, dx, dy in PINS:
-        x = map_x0 + (lon + 180) / 360.0 * (map_x1 - map_x0)
-        y = map_y0 + (75 - lat) / 130.0 * (map_y1 - map_y0)
-        d.ellipse([x - 4, y - 4, x + 4, y + 4], fill=RED, outline=INK, width=1)
-        d.text((x + dx, y + dy), label, font=lf, fill=INK)
-
-    tx0 = 612
-    d.text((tx0, my), "THE DAY IN UTC \u2014 5 DECEMBER",
-           font=font(SERIF_B, 15), fill=NAVY)
-    tf = font(SERIF_B, 12)
-    ef = font(SERIF, 12)
-    for i, (t, ev) in enumerate(TIMELINE):
-        yy = map_y0 + 2 + i * 14
-        d.text((tx0, yy), t, font=tf, fill=RED)
-        d.text((tx0 + 42, yy), ev, font=ef, fill=INK)
-
-    # ---------------------------------------------------------- briefs
-    by = 580
-    d.text((mx, by), "THE DAY\u2019S NEWS \u2014 ALL DATED 5 DECEMBER 2026",
-           font=font(SERIF_B, 15), fill=NAVY)
-    d.line([(mx, by + 22), (W - mx, by + 22)], fill=INK, width=2)
-    rows = (len(BRIEFS) + 1) // 2
-    row_h = 15
-    grid_y = by + 28
-    col_w = (W - 2 * mx - 24) // 2
-    tag_f = font(SERIF_B, 13)
-    for i, (tag, head, src) in enumerate(BRIEFS):
-        col = i // rows
-        row = i % rows
-        x = mx + col * (col_w + 24)
-        y = grid_y + row * row_h
-        prefix = tag + " \u2014 "
-        d.text((x, y), prefix, font=tag_f, fill=RED)
-        px = x + d.textlength(prefix, font=tag_f)
-        rest = head + "  (" + src + ")"
-        hf, _ = fit(d, rest, SERIF_B, 13, col_w - (px - x))
-        d.text((px, y), rest, font=hf, fill=INK)
-
-    # ---------------------------------------------------------- date check
-    cy = grid_y + rows * row_h + 6
-    d.rectangle([mx, cy, W - mx, H - 16], fill=CARD, outline=INK, width=2)
-    d.text((mx + 10, cy + 5), "DATE CHECK",
-           font=font(SERIF_B, 15), fill=RED)
-    cf = font(SERIF, 13)
-    check = ("Every story above happened, or was first reported, on "
-             "Saturday 5 December 2026. CLAIM = a contested claim, not a "
-             "verified fact. REPORTED = the figure or statement as the "
-             "named source reported it. Sources: Reuters \u00b7 AP \u00b7 WSJ \u00b7 "
-             "Al Jazeera \u00b7 BBC \u00b7 DOJ \u00b7 CoinDesk \u00b7 Finnhub \u00b7 FXStreet \u00b7 "
-             "The Hindu \u00b7 Cricbuzz \u00b7 RSOE-EDIS \u00b7 Kalgoorlie Miner \u00b7 "
-             "Newsmriti \u00b7 NewKerala \u00b7 5 Dec brief.")
-    yy = cy + 24
-    for ln in wrap(d, check, cf, W - 2 * mx - 20):
-        d.text((mx + 10, yy), ln, font=cf, fill=INK)
-        yy += 16
-    return img
+    draw_header(d)
+    draw_banner(d)
+    draw_top_story(d, 28, 500, "CUBA", CUBA[0], CUBA[1], CUBA[2])
+    draw_top_story(d, 524, 996, "USA", USA[0], USA[1], USA[2])
+    draw_numbers(d)
+    draw_map(d)
+    draw_stories(d)
+    draw_date_check(d)
+    img.save("entry.png", optimize=True)
+    print("wrote entry.png")
 
 
 if __name__ == "__main__":
-    import sys
-    out = sys.argv[1] if len(sys.argv) > 1 else "entry.png"
-    im = draw()
-    im.save(out, "PNG", optimize=True)
-    print("wrote", out, im.size)
+    main()

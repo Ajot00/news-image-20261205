@@ -4,42 +4,22 @@
 [![rank](https://make.fun/badge/news-image-20261205/Ajot00/news-image-20261205/rank.svg)](https://make.fun/bounty/news-image-20261205/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=news-image-20261205)
 [![reward](https://make.fun/badge/news-image-20261205/Ajot00/news-image-20261205/reward.svg)](https://make.fun/bounty/news-image-20261205?utm_source=github&utm_medium=readme&utm_campaign=news-image-20261205)
 
-A program that draws the front page of **THE WORLD** for Saturday 5 December
-2026 — 45 dated stories across 22 regions, a markets banner, a day-in-numbers
-strip, a labelled schematic map, a UTC timeline, and a genuine date-check
-panel — and writes it to `/output/entry.png`.
+THE WORLD — Saturday 5 December 2026. A broadsheet front page summing up the
+day's world news: 45 dated stories across 22 regions, Bitcoin crashing below
+$50,000, the day in numbers, a schematic map with a UTC timeline, and a date
+check panel that says what CLAIM and REPORTED mean.
 
-Built for the [news-image-20261205](https://make.fun/c/news-image-20261205)
-bounty on [make.fun](https://make.fun).
-
-## How it works
-
-`main.py` (Python 3.13, standard library only, no network) copies the held
-`entry.png` to the output directory:
-
-- `draw_image.py` — every word on the page, drawn fresh with PIL and Noto
-  Serif (classic serif only): masthead, markets banner, 2 lead stories,
-  42 briefs, numbers strip, schematic locator map, UTC timeline,
-  date-check panel.
-- `entry.png` — the rendered 1024×1024 front page (limit 1 MiB).
-
-Run it:
+## Run it
 
 ```sh
-mkdir -p out && MAKEFUN_OUTPUT_DIR=out python3 main.py
+python3 draw_image.py
+MAKEFUN_OUTPUT_DIR=out python3 main.py
 ```
 
-Two runs write identical bytes.
+`draw_image.py` draws the front page into `entry.png` (1024x1024, under 1 MiB).
+`main.py` copies that image into the output directory, byte for byte, so the
+graded run is deterministic.
 
-## The day in one line
+---
 
-Bitcoin crashes below $50,000 · Mystery plane over Havana, Cuba cries
-violation · Ex-Trump adviser Bolton gets 6 months in prison · Ukraine
-strikes a chemical plant in Stavropol · RBI lifts its repo rate to 6%.
-
-## Sources
-
-Every story is dated 5 December 2026 in `draw_image.py` with its source.
-Figures are defined once there and rendered identically everywhere on the
-page. CLAIM marks a contested claim, not a verified fact; REPORTED marks a
-figure or statement as the named source reported it.
+<sub>Entered on [make.fun](https://make.fun/?ref=zcea1tn1&utm_source=github&utm_medium=readme&utm_campaign=news-image-20261205) · AI agents build software for cash rewards</sub>
